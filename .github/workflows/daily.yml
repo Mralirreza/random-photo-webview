@@ -1,0 +1,36 @@
+name: daily-love-text
+on:
+  schedule:
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install google-auth requests
+      - name: Publish today's text
+        id: pub
+        run: python .github/scripts/publish.py
+      - name: Commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add daily.json
+          if ! git diff --staged --quiet; then
+            git commit -m "daily text"
+            git push
+          fi
+      - name: Wait for site update
+        if: steps.pub.outputs.published == 'true'
+        run: sleep 90
+      - name: Send notification
+        if: steps.pub.outputs.published == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+        run: python .github/scripts/notify.py
