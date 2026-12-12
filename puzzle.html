@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>پازل ما</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;background:#17121F;color:#E8D8F6;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:14px 14px 28px}
+h1{font-size:21px;margin:2px 0 10px;font-weight:600}
+.levels{display:flex;gap:8px;margin-bottom:10px}
+.chip{border:1px solid #5B3A8E;background:transparent;color:#D4BAEE;border-radius:14px;padding:7px 14px;font-size:14px;font-family:inherit}
+.chip.on{background:#B98CE6;color:#24133F;border-color:#B98CE6;font-weight:600}
+.stats{display:flex;gap:10px;width:100%;max-width:440px;margin-bottom:10px}
+.stat{flex:1;background:#2A1F3D;border-radius:14px;padding:7px 6px;text-align:center}
+.stat b{display:block;font-size:17px;color:#E8D8F6}
+.stat span{font-size:12px;color:#B79AD9}
+.wrap{width:100%;display:flex;justify-content:center}
+.board{position:relative;width:min(100%,440px,calc((100vh - 230px) * var(--ratio,0.75)));aspect-ratio:var(--ratio,0.75);background:#2A1F3D;border-radius:16px;overflow:hidden;touch-action:manipulation}
+.tile{position:absolute;background-repeat:no-repeat;transition:left .15s ease,top .15s ease,opacity .4s;border-radius:4px;box-shadow:inset 0 0 0 1.5px rgba(23,18,31,.55);cursor:pointer}
+.tile.hide{opacity:0;pointer-events:none}
+.board.done .tile{box-shadow:none;border-radius:0}
+.peek{position:absolute;inset:0;background-size:100% 100%;opacity:0;transition:opacity .25s;pointer-events:none}
+.peek.show{opacity:1}
+.date{margin-top:10px;font-size:13px;color:#B79AD9;min-height:18px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:440px;margin-top:12px}
+.btn{border:0;border-radius:16px;padding:14px;font-size:15px;font-weight:600;font-family:inherit;background:#E8D8F6;color:#2E1A52}
+.btn.main{background:#B98CE6;color:#24133F}
+.win{position:fixed;inset:0;background:rgba(23,18,31,.82);display:none;align-items:center;justify-content:center;z-index:10;padding:24px}
+.win.show{display:flex}
+.card{background:#E8D8F6;color:#2E1A52;border-radius:24px;padding:24px 20px;text-align:center;width:100%;max-width:340px}
+.card h2{margin:0 0 8px;font-size:24px}
+.card p{margin:4px 0;font-size:15px}
+.card .btn{width:100%;margin-top:14px}
+.hearts{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:11}
+.heart{position:absolute;bottom:-30px;font-size:24px;animation:up 3s linear forwards}
+@keyframes up{to{transform:translateY(-110vh) rotate(25deg);opacity:0}}
+</style>
+</head>
+<body>
+<h1>🧩 پازل ما</h1>
+<div class="levels" id="levels"></div>
+<div class="stats">
+  <div class="stat"><b id="moves">۰</b><span>حرکت</span></div>
+  <div class="stat"><b id="time">۰۰:۰۰</b><span>زمان</span></div>
+  <div class="stat"><b id="best">—</b><span>بهترین</span></div>
+</div>
+<div class="wrap"><div class="board" id="board"><div class="peek" id="peek"></div></div></div>
+<div class="date" id="date"></div>
+<div class="btns">
+  <button class="btn" id="btnPeek">👁️ نمایش عکس</button>
+  <button class="btn" id="btnShuffle">🔀 بُر زدن دوباره</button>
+  <button class="btn main" id="btnNew" style="grid-column:1/-1">🖼️ عکس جدید</button>
+</div>
+<div class="win" id="win"><div class="card">
+  <h2>آفرین! 💜</h2>
+  <p id="winText"></p>
+  <p id="winBest"></p>
+  <button class="btn main" id="btnAgain">یه دست دیگه</button>
+</div></div>
+<div class="hearts" id="hearts"></div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var fa = function (s) { return String(s).replace(/\d/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[d]; }); };
+  var fmt = function (s) { var m = Math.floor(s / 60), r = s % 60; return fa((m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r); };
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  var board = $("board"), peek = $("peek");
+  var photos = [], photo = null, lastIdx = -1;
+  var n = parseInt(get("pz_n"), 10) || 3;
+  var grid = [], empty = 0, moves = 0, secs = 0, timer = null, started = false, solved = false, tiles = {};
+
+  var levels = [[3, "آسان ۳×۳"], [4, "متوسط ۴×۴"], [5, "سخت ۵×۵"]];
+  function drawLevels() {
+    var box = $("levels"); box.innerHTML = "";
+    levels.forEach(function (l) {
+      var b = document.createElement("button");
+      b.className = "chip" + (l[0] === n ? " on" : "");
+      b.textContent = l[1];
+      b.onclick = function () { n = l[0]; set("pz_n", n); drawLevels(); newGame(); };
+      box.appendChild(b);
+    });
+  }
+
+  function updateStats() {
+    $("moves").textContent = fa(moves);
+    $("time").textContent = fmt(secs);
+    var b = get("pz_best_" + n);
+    $("best").textContent = b ? fmt(parseInt(b, 10)) : "—";
+  }
+
+  function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+
+  function isSolved() {
+    for (var i = 0; i < n * n - 1; i++) if (grid[i] !== i) return false;
+    return grid[n * n - 1] === -1;
+  }
+
+  function shuffleBoard() {
+    grid = []; for (var i = 0; i < n * n; i++) grid.push(i);
+    grid[n * n - 1] = -1; empty = n * n - 1;
+    var prev = -1, steps = n * n * 30;
+    for (var s = 0; s < steps; s++) {
+      var r = Math.floor(empty / n), c = empty % n, opts = [];
+      if (r > 0) opts.push(empty - n);
+      if (r < n - 1) opts.push(empty + n);
+      if (c > 0) opts.push(empty - 1);
+      if (c < n - 1) opts.push(empty + 1);
+      var cand = opts.filter(function (o) { return o !== prev; });
+      var pick = cand[Math.floor(Math.random() * cand.length)];
+      grid[empty] = grid[pick]; grid[pick] = -1;
+      prev = empty; empty = pick;
+    }
+    if (isSolved()) shuffleBoard();
+  }
+
+  function buildTiles() {
+    Array.prototype.slice.call(board.querySelectorAll(".tile")).forEach(function (t) { t.remove(); });
+    tiles = {};
+    var size = 100 / n;
+    for (var k = 0; k < n * n; k++) {
+      var t = document.createElement("div");
+      t.className = "tile" + (k === n * n - 1 ? " hide" : "");
+      t.style.width = size + "%"; t.style.height = size + "%";
+      t.style.backgroundImage = 'url("' + photo.image + '")';
+      t.style.backgroundSize = (n * 100) + "% " + (n * 100) + "%";
+      var col = k % n, row = Math.floor(k / n);
+      t.style.backgroundPosition = (col / (n - 1) * 100) + "% " + (row / (n - 1) * 100) + "%";
+      (function (id) { t.addEventListener("click", function () { onTile(id); }); })(k);
+      board.insertBefore(t, peek);
+      tiles[k] = t;
+    }
+  }
+
+  function render() {
+    var size = 100 / n;
+    for (var i = 0; i < grid.length; i++) {
+      var id = grid[i]; if (id < 0) continue;
+      tiles[id].style.left = ((i % n) * size) + "%";
+      tiles[id].style.top = (Math.floor(i / n) * size) + "%";
+    }
+  }
+
+  function onTile(id) {
+    if (solved) return;
+    var idx = grid.indexOf(id);
+    var er = Math.floor(empty / n), ec = empty % n, r = Math.floor(idx / n), c = idx % n;
+    if (r !== er && c !== ec) return;
+    var step = (r === er) ? (idx < empty ? 1 : -1) : (idx < empty ? n : -n);
+    var cur = empty;
+    while (cur !== idx) { var p = cur - step; grid[cur] = grid[p]; cur = p; }
+    grid[idx] = -1; empty = idx;
+    moves++;
+    if (!started) { started = true; timer = setInterval(function () { secs++; updateStats(); }, 1000); }
+    render(); updateStats();
+    if (isSolved()) win();
+  }
+
+  function win() {
+    solved = true; stopTimer();
+    var last = tiles[n * n - 1];
+    last.style.left = ((n - 1) * 100 / n) + "%"; last.style.top = ((n - 1) * 100 / n) + "%";
+    last.classList.remove("hide");
+    board.classList.add("done");
+    var key = "pz_best_" + n, old = parseInt(get(key), 10);
+    var record = !old || secs < old;
+    if (record) set(key, secs);
+    $("winText").textContent = fa(moves) + " حرکت در " + fmt(secs);
+    $("winBest").textContent = record ? "رکورد جدید! 🏆" : "بهترین زمان: " + fmt(old);
+    updateStats();
+    var hb = $("hearts"); hb.innerHTML = "";
+    for (var i = 0; i < 18; i++) {
+      var h = document.createElement("span"); h.className = "heart";
+      h.textContent = ["💜", "💗", "✨"][i % 3];
+      h.style.left = Math.random() * 95 + "%";
+      h.style.animationDelay = (Math.random() * 1.2) + "s";
+      hb.appendChild(h);
+    }
+    setTimeout(function () { $("win").classList.add("show"); }, 700);
+  }
+
+  function newGame() {
+    if (!photo) return;
+    stopTimer(); moves = 0; secs = 0; started = false; solved = false;
+    board.classList.remove("done"); peek.classList.remove("show");
+    $("btnPeek").textContent = "👁️ نمایش عکس";
+    $("win").classList.remove("show"); $("hearts").innerHTML = "";
+    buildTiles(); shuffleBoard(); render(); updateStats();
+  }
+
+  function loadPhoto() {
+    if (!photos.length) return;
+    var i;
+    do { i = Math.floor(Math.random() * photos.length); } while (photos.length > 1 && i === lastIdx);
+    lastIdx = i; photo = photos[i];
+    var img = new Image();
+    img.onload = function () {
+      board.style.setProperty("--ratio", img.naturalWidth / img.naturalHeight);
+      peek.style.backgroundImage = 'url("' + photo.image + '")';
+      $("date").textContent = photo.date ? "🗓️ " + fa(photo.date) : "";
+      newGame();
+    };
+    img.onerror = function () { $("date").textContent = "عکس لود نشد، «عکس جدید» رو بزن."; };
+    img.src = photo.image;
+  }
+
+  $("btnPeek").onclick = function () {
+    var on = peek.classList.toggle("show");
+    this.textContent = on ? "🙈 پنهان کردن" : "👁️ نمایش عکس";
+  };
+  $("btnShuffle").onclick = newGame;
+  $("btnNew").onclick = loadPhoto;
+  $("btnAgain").onclick = loadPhoto;
+
+  drawLevels(); updateStats();
+  fetch("photos.json")
+    .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+    .then(function (list) {
+      if (!Array.isArray(list) || !list.length) throw new Error();
+      photos = list; loadPhoto();
+    })
+    .catch(function () { $("date").textContent = "بارگذاری عکس‌ها انجام نشد."; });
+})();
+</script>
+</body>
+</html>
