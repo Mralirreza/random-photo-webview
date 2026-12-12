@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نامه‌های روزانه</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;background:#17121F;color:#E8D8F6;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;padding:16px 14px 32px;max-width:520px;min-height:100vh}
+h1{font-size:21px;margin:4px 0 14px;text-align:center;font-weight:600}
+.today{background:#E8D8F6;color:#2E1A52;border-radius:24px;padding:22px 20px}
+.badge{display:inline-block;background:#B98CE6;color:#24133F;border-radius:10px;padding:3px 10px;font-size:12px;font-weight:600;margin-bottom:10px}
+.date{font-size:13px;color:#5B3A8E;margin-bottom:10px}
+.text{font-size:20px;line-height:2;font-weight:500}
+.row{display:flex;gap:10px;margin-top:16px}
+.act{flex:1;border:0;border-radius:14px;padding:11px;font-size:14px;font-family:inherit;font-weight:600;background:#D4BAEE;color:#2E1A52}
+.act.on{background:#B98CE6;color:#24133F}
+.tabs{display:flex;gap:8px;margin:22px 0 10px}
+.tab{border:1px solid #5B3A8E;background:transparent;color:#D4BAEE;border-radius:14px;padding:7px 14px;font-size:14px;font-family:inherit}
+.tab.on{background:#B98CE6;color:#24133F;border-color:#B98CE6;font-weight:600}
+.item{background:#2A1F3D;border-radius:18px;padding:14px 16px;margin-bottom:10px}
+.item .d{font-size:12px;color:#B79AD9;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+.item .t{font-size:16px;line-height:1.9}
+.heart{background:none;border:0;font-size:22px;padding:0 4px;color:#B79AD9}
+.heart.on{color:#FF8FB8}
+.empty{text-align:center;color:#B79AD9;padding:24px 0;font-size:15px}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#B98CE6;color:#24133F;padding:10px 18px;border-radius:14px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<h1>💌 نامه‌های روزانه</h1>
+<div id="today"></div>
+<div class="tabs">
+  <button class="tab on" id="tAll">همه</button>
+  <button class="tab" id="tFav">❤️ مورد علاقه‌ها</button>
+</div>
+<div id="list"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var SOURCES = [
+    "https://raw.githubusercontent.com/mralirreza/random-photo-webview/main/daily.json",
+    "daily.json"
+  ];
+  var items = [], showFav = false;
+
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function favs() { try { return JSON.parse(get("love_favs") || "[]"); } catch (e) { return []; } }
+  function fmtDate(d) {
+    try { return new Date(d + "T12:00:00").toLocaleDateString("fa-IR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
+    catch (e) { return d; }
+  }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+  function toast(m) { var t = $("toast"); t.textContent = m; t.classList.add("show"); setTimeout(function () { t.classList.remove("show"); }, 1600); }
+  function fallbackCopy(text) {
+    var a = document.createElement("textarea"); a.value = text; document.body.appendChild(a); a.select();
+    try { document.execCommand("copy"); } catch (e) {} a.remove();
+  }
+  function copy(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast("کپی شد"); }, function () { fallbackCopy(text); toast("کپی شد"); });
+    } else { fallbackCopy(text); toast("کپی شد"); }
+  }
+  function toggleFav(date) {
+    var f = favs(), i = f.indexOf(date);
+    if (i >= 0) f.splice(i, 1); else f.push(date);
+    set("love_favs", JSON.stringify(f));
+    render();
+  }
+
+  function render() {
+    var f = favs(), last = items[items.length - 1], td = $("today");
+    if (!last) {
+      td.innerHTML = '<div class="today"><div class="text">هنوز متنی منتشر نشده. به‌زودی اولین نامه‌ات می‌رسه 💜</div></div>';
+    } else {
+      var seen = get("love_seen") === last.date;
+      td.innerHTML = '<div class="today">' + (seen ? "" : '<span class="badge">جدید</span>') +
+        '<div class="date">' + fmtDate(last.date) + '</div>' +
+        '<div class="text">' + esc(last.text) + '</div>' +
+        '<div class="row"><button class="act' + (f.indexOf(last.date) >= 0 ? " on" : "") + '" id="bFav">❤️ دوستش دارم</button>' +
+        '<button class="act" id="bCopy">📋 کپی</button></div></div>';
+      $("bFav").onclick = function () { toggleFav(last.date); };
+      $("bCopy").onclick = function () { copy(last.text); };
+      set("love_seen", last.date);
+    }
+    var list = items.slice(0, -1).reverse();
+    if (showFav) list = items.slice().reverse().filter(function (x) { return f.indexOf(x.date) >= 0; });
+    var box = $("list");
+    if (!list.length) {
+      box.innerHTML = '<div class="empty">' + (showFav ? "هنوز متنی رو با ❤️ علامت نزدی" : "متن‌های قبلی اینجا جمع می‌شن") + "</div>";
+      return;
+    }
+    box.innerHTML = list.map(function (x) {
+      var on = f.indexOf(x.date) >= 0;
+      return '<div class="item"><div class="d"><span>' + fmtDate(x.date) + '</span><button class="heart' + (on ? " on" : "") +
+        '" data-d="' + x.date + '">' + (on ? "♥" : "♡") + '</button></div><div class="t">' + esc(x.text) + "</div></div>";
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll(".heart"), function (b) {
+      b.onclick = function () { toggleFav(b.getAttribute("data-d")); };
+    });
+  }
+
+  $("tAll").onclick = function () { showFav = false; $("tAll").classList.add("on"); $("tFav").classList.remove("on"); render(); };
+  $("tFav").onclick = function () { showFav = true; $("tFav").classList.add("on"); $("tAll").classList.remove("on"); render(); };
+
+  function load(i) {
+    if (i >= SOURCES.length) {
+      $("today").innerHTML = '<div class="today"><div class="text">بارگذاری نشد. اینترنتت رو چک کن و دوباره باز کن.</div></div>';
+      return;
+    }
+    fetch(SOURCES[i] + "?t=" + Date.now())
+      .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (a) { if (!Array.isArray(a)) throw 0; items = a; render(); })
+      .catch(function () { load(i + 1); });
+  }
+  load(0);
+})();
+</script>
+</body>
+</html>
